@@ -90,6 +90,38 @@ details>.inhalt{padding:0 14px 6px}
   background:var(--akzent);color:var(--akzent-text);padding:10px 16px;border-radius:12px;display:none;max-width:90vw}
 dialog{border:1px solid var(--rand);border-radius:14px;background:var(--card);color:var(--text);max-width:92vw;width:420px}
 dialog::backdrop{background:rgba(0,0,0,.5)}
+/* Bestand (Lagerware mit Stückzahl) */
+.banner.ruhig{border-color:var(--feldrand)}
+.badge.grau{background:var(--neutral);color:var(--leicht)}
+.pkt{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none;box-shadow:0 0 0 1px rgba(128,128,128,.55)}
+.vchip .pkt{margin-right:7px;vertical-align:-2px}
+.sorte{cursor:default}
+.sorte .kopfz{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;cursor:pointer}
+.sorte .farbe{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--leicht);margin-top:2px}
+.pmz{display:flex;align-items:center;gap:10px;margin-top:12px}
+.pm{flex:none;width:76px;height:64px;border-radius:16px;border:1px solid var(--rand);background:var(--card);color:var(--text);
+  font-size:34px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 0 var(--rand);
+  cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pm.plus{background:var(--akzent);color:var(--akzent-text);border-color:var(--akzent)}
+.pm.aus{opacity:.35;box-shadow:none;cursor:default}
+.pm:active:not(.aus){transform:scale(.96)}
+.zahl{flex:1;text-align:center;line-height:1}
+.zahl big{display:block;font-size:44px;font-weight:800}
+.zahl small{font-size:13px;color:var(--leicht);font-weight:600}
+.zahl.null big,.zahl.null small{color:var(--marke)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper .pm{width:56px;height:52px;font-size:26px}
+.stepper input{width:90px;text-align:center;font-size:24px;font-weight:800}
+.verl{border:1px solid var(--rand);border-radius:12px;padding:9px 11px;margin:0 0 8px;background:var(--bg);font-size:14px;
+  display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.verl b{font-size:15px}
+.leiste{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:8;max-width:740px;margin:0 auto;
+  background:var(--akzent);color:var(--akzent-text);border-radius:16px;padding:12px 14px;box-shadow:0 6px 22px rgba(0,0,0,.35);display:none}
+.leiste b{display:block;font-size:16px}
+.leiste .sub{font-size:13px;opacity:.8;display:block;margin-top:1px}
+.leiste .lb{display:flex;gap:8px;margin-top:10px}
+.leiste .lb button{flex:1;border:1px solid currentColor;background:transparent;color:inherit;border-radius:10px;padding:9px 6px;font-weight:600;font-size:14px;min-height:40px;cursor:pointer}
+.leiste .lb button.voll{background:var(--akzent-text);color:var(--akzent);border-color:var(--akzent-text)}
 </style>
 </head>
 <body>
@@ -339,11 +371,14 @@ function dauerText(m){if(m==null)return '';if(m<60)return m+' Min';return Math.f
 /* ---------- Speicher (IndexedDB) ---------- */
 let dbp=null;
 function dbOeffnen(){return dbp||(dbp=new Promise((res,rej)=>{
-  const r=indexedDB.open('dats-mobil',2);
+  /* Version 3 (dats-mobil-19): neuer Speicher „bestand“; vorhandene Speicher (Einrichtungen, Inventar) bleiben unberührt */
+  const r=indexedDB.open('dats-mobil',3);
   r.onupgradeneeded=()=>{const d=r.result;
     if(!d.objectStoreNames.contains('einr'))d.createObjectStore('einr',{keyPath:'uid'});
-    if(!d.objectStoreNames.contains('inventar'))d.createObjectStore('inventar',{keyPath:'uid'})};
-  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
+    if(!d.objectStoreNames.contains('inventar'))d.createObjectStore('inventar',{keyPath:'uid'});
+    if(!d.objectStoreNames.contains('bestand'))d.createObjectStore('bestand',{keyPath:'k'})};
+  r.onblocked=()=>toast('Bitte DaTs Mobil in anderen Fenstern schließen');
+  r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>d.close();res(d)};r.onerror=()=>rej(r.error)}))}
 async function tx(mode,fn,speicher='einr'){const d=await dbOeffnen();return new Promise((res,rej)=>{
   const t=d.transaction(speicher,mode);const r=fn(t.objectStore(speicher));
   t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
@@ -424,14 +459,16 @@ async function zeigeListe(){
           h('input',{type:'file',accept:'.json,application/json',multiple:true,style:'display:none',onchange:dateienEinlesen})),
         h('button',{class:'btn klein',onclick:vorlagenVerwalten},'Vorlagen'),
         h('button',{class:'btn klein',onclick:zeigeFirmen},'Firmen'),
-        h('button',{class:'btn klein',onclick:()=>zeigeInventar(true)},'Inventar'))),
+        h('button',{class:'btn klein',onclick:()=>zeigeInventar(true)},'Inventar'),
+        h('button',{class:'btn klein',onclick:()=>bestOeffnen('start')},'Bestand'))),
     h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:neu},'＋ Neue Einrichtung')),listen())}
 
 async function neu(firma){cur=neueEinrichtung(typeof firma==='string'?firma:'');curG=0;await sofortSpeichern();zeigeEdit(true)}
 async function oeffne(uid){const l=await alle();cur=l.find(e=>e.uid===uid);if(!cur)return;curG=0;zeigeEdit(true)}
 function zurueck(){sofortSpeichern().then(()=>{if(history.state&&history.state.v==='edit')history.back();else zeigeListe()})}
 window.addEventListener('popstate',()=>{
-  if(ansicht==='invedit'){invSofort().then(()=>zeigeInventar(false))}
+  if(ansicht==='best'){bestPop()}
+  else if(ansicht==='invedit'){invSofort().then(()=>zeigeInventar(false))}
   else if(ansicht==='inv'){if(!invUeb){invListeGepusht=false;invUeb=true;zeigeInventar(false)}else zeigeListe()}
   else sofortSpeichern().then(zeigeListe)});
 
@@ -769,6 +806,7 @@ async function dateienEinlesen(ev){
   const dateien=[...ev.target.files];ev.target.value='';let n=0;
   for(const d of dateien){try{const o=JSON.parse(await d.text());
       if(o.format==='dats-firmen'&&Array.isArray(o.firmen)){firmenSpeichern(o.firmen);toast(o.firmen.length+' Firmenkarten geladen');continue}
+      if(o.format==='dats-bestand'){if(o.art==='stand')await bestStandUebernehmen(o);else toast('„'+d.name+'“ ist eine Änderungsdatei vom Handy – sie gehört an den PC');continue}
       if(o.format!=='dats-mobil'||!o.einrichtung)throw new Error('falsches Format');
       const e=o.einrichtung;const vorh=((await alle())||[]).find(x=>x.uid===e.uid);
       if(vorh&&!confirm('„'+(e.firma||'ohne Firma')+'“ ist schon auf diesem Handy. Überschreiben?'))continue;
@@ -975,9 +1013,10 @@ async function zeigeInventar(neuAnzeigen){
         alleListen.map(x=>h('button',{class:'karte-liste',onclick:()=>invListeOeffnen(x.name)},
           h('b',{},x.name),h('span',{class:'hinweis'},zaehl(x.name).join(' · ')+(x.herkunft?' · Herkunft: '+x.herkunft:'')))),
         h('button',{class:'karte-liste',onclick:()=>invListeOeffnen('')},h('b',{},'Alle Teile'),h('span',{class:'hinweis'},liste.length+' Teil(e) aus allen Listen')),
-        liste.length?h('div',{class:'row',style:'margin-top:8px'},
-          h('button',{class:'btn klein',onclick:()=>invExport(false)},'Neue/geänderte exportieren'),
-          h('button',{class:'btn klein',onclick:()=>invExport(true)},'Alle exportieren')):null),
+        h('div',{class:'row',style:'margin-top:8px'},
+          liste.length?h('button',{class:'btn klein',onclick:()=>invExport(false)},'Neue/geänderte exportieren'):null,
+          liste.length?h('button',{class:'btn klein',onclick:()=>invExport(true)},'Alle exportieren'):null,
+          h('button',{class:'btn klein',onclick:()=>bestOeffnen('inv')},'Bestand'))),
       h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:listeNeuAnlegen},'＋ Neue Liste')),listen());
     return}
   const inListe=aktiv?liste.filter(t=>teilListe(t).toLowerCase()===aktiv.toLowerCase()):liste;
@@ -1115,6 +1154,405 @@ async function invExport(alleTeile){
   const jetzt=Date.now();
   for(const t of wahl){t.exportiert=jetzt;t.geaendert=Math.min(t.geaendert,jetzt);await invSichern(t)}
   toast(wahl.length+' Teil(e) exportiert'+(pakete.length>1?' ('+pakete.length+' Dateien)':''));zeigeInventar(false)}
+
+/* ---------- Bestand (Lagerware mit Stückzahl; Abgleich mit dem PC im Format dats-bestand, ADR 0015) ----------
+   Gespeichert in IndexedDB „bestand“: k='stand' = letzter Stand vom PC, k='log' = eigene Änderungen (Ereignisse mit
+   eindeutiger uid; exportiert=0 heißt „noch nicht am PC“), k='info' = Hinweise vom PC. Was man sieht, ist immer
+   Stand vom PC + eigene Änderungen obendrauf (bestZustand). Exportiert werden nur die noch nicht exportierten
+   Änderungen; ein neuer Stand vom PC ersetzt den alten, Änderungen, die der PC schon kennt („eingelesen“), fallen weg. */
+const BEST_ARTEN=['Netzwerkkabel','HDMI-Kabel','DisplayPort-Kabel','VGA-/DVI-Kabel','USB-Kabel','Stromkabel','Adapter','Arbeitsspeicher (RAM)','SSD','Festplatte (HDD)','Netzteil','Tastatur / Maus','Sonstiges'];
+const BEST_FARBEN={grau:'#9e9e9e',blau:'#1e6fd9',gelb:'#e6c200','grün':'#2e9e57',rot:'#d32f2f',schwarz:'#1c1c1c','weiß':'#f5f5f5',orange:'#f08a00',violett:'#7b4fc4'};
+const BEST_GRENZE={art:60,bezeichnung:120,farbe:30,liste:60,firma:120,ticket:30,notiz:500};
+const BEST_MAX=500,BEST_ZUSAMMEN_MS=4000,BEST_LEISTE_MS=8000,BEST_LANG_MS=550;
+let B=null,bestStapel=[],bestHer='start',bestSuche='',bestLetzterTipp=null,bestLeisteTimer=null;
+const bestSauber=(t,f)=>String(t==null?'':t).replace(/\s+/g,' ').trim().slice(0,BEST_GRENZE[f]);
+const bestSchl=t=>String(t||'').replace(/\s+/g,' ').trim().toLowerCase();
+const bestFarbe=t=>{const f=bestSauber(t,'farbe');return Object.keys(BEST_FARBEN).find(k=>k.toLowerCase()===f.toLowerCase())||f};
+const sorteName=s=>s.art+' · '+s.bezeichnung+(s.farbe?' · '+s.farbe:'');
+const bestPunkt=f=>f?h('span',{class:'pkt',style:'background:'+(BEST_FARBEN[f]||'#9e9e9e')}):null;
+const bestZeit=iso=>iso?de(String(iso).slice(0,10))+(String(iso).length>15?', '+String(iso).slice(11,16):''):'';
+const sortenText=n=>n===1?'1 Sorte':n+' Sorten';
+const bestOffen=()=>B.log.filter(e=>!e.exportiert);
+
+/* Speicher */
+const bestGet=k=>tx('readonly',s=>s.get(k),'bestand').then(r=>r?r.wert:null);
+async function bestLaden(){if(B)return B;let st=null,log=[],info={};
+  try{st=await bestGet('stand');log=await bestGet('log');info=await bestGet('info')}catch(e){toast('Bestand nicht lesbar')}
+  B={stand:st||null,log:Array.isArray(log)?log:[],info:info&&typeof info==='object'?info:{}};return B}
+function bestSpeichern(mitStand){return tx('readwrite',s=>{if(mitStand)s.put({k:'stand',wert:B.stand});s.put({k:'info',wert:B.info});
+  return s.put({k:'log',wert:B.log})},'bestand').catch(()=>toast('Speichern nicht möglich'))}
+function bestEreignis(typ,daten){const ev=Object.assign({uid:neueId(),typ,zeit:new Date().toISOString()},daten,{exportiert:0});B.log.push(ev);return ev}
+
+/* Stand vom PC + eigene Änderungen = was das Handy zeigt */
+function bestZustand(){
+  const st=B.stand||{},al=st.aliase||{},la=u=>(al.listen||{})[u]||u,sa=u=>(al.sorten||{})[u]||u;
+  const L=new Map(),S=new Map();
+  (st.listen||[]).forEach(l=>L.set(l.uid,{uid:l.uid,name:l.name,offen:false}));
+  (st.sorten||[]).forEach(s=>S.set(s.uid,{uid:s.uid,liste:s.liste,art:s.art,bezeichnung:s.bezeichnung,farbe:s.farbe||'',
+    lager:+s.lager||0,ausgetragen:+s.ausgetragen||0,offen:false,buchungen:(s.buchungen||[]).map(b=>Object.assign({},b,{quelle:'pc'}))}));
+  const finde=ev=>{for(const s of S.values())for(const b of s.buchungen)
+    if(ev.bezug?b.ev===ev.bezug:(b.stuecke&&ev.stuecke&&b.stuecke.join()===ev.stuecke.join()))return [s,b];return null};
+  for(const ev of B.log){const neu=!ev.exportiert,s=ev.sorte?S.get(sa(ev.sorte)):null;
+    switch(ev.typ){
+      case 'liste_neu':if(!L.has(la(ev.liste)))L.set(ev.liste,{uid:ev.liste,name:ev.name,offen:neu});break;
+      case 'liste_umbenennen':{const l=L.get(la(ev.liste));if(l){l.name=ev.name;l.offen=l.offen||neu}break}
+      case 'liste_loeschen':L.delete(la(ev.liste));break;
+      case 'sorte_neu':if(!S.has(sa(ev.sorte))&&L.has(la(ev.liste)))S.set(ev.sorte,{uid:ev.sorte,liste:la(ev.liste),art:ev.art,
+        bezeichnung:ev.bezeichnung,farbe:ev.farbe||'',lager:0,ausgetragen:0,offen:neu,buchungen:[]});break;
+      case 'sorte_aendern':if(s){for(const k of ['art','bezeichnung','farbe'])if(k in ev)s[k]=ev[k];s.offen=s.offen||neu}break;
+      case 'sorte_loeschen':S.delete(sa(ev.sorte));break;
+      case 'eintragen':if(s){s.lager+=ev.anzahl;s.offen=s.offen||neu;
+        s.buchungen.unshift({datum:ev.datum,art:'ein',anzahl:ev.anzahl,quelle:'handy',ev:ev.uid,neu})}break;
+      case 'austragen':if(s){const n=Math.min(ev.anzahl,s.lager);s.lager-=n;s.ausgetragen+=n;s.offen=s.offen||neu;
+        s.buchungen.unshift({datum:ev.datum,art:'aus',anzahl:n,firma:ev.firma||'',ticket:ev.ticket||'',notiz:ev.notiz||'',quelle:'handy',ev:ev.uid,neu})}break;
+      case 'austragen_ergaenzen':{const t=finde(ev);if(!t)break;const [z,b]=t;z.offen=z.offen||neu;
+        for(const k of ['firma','ticket','notiz','datum'])if(typeof ev[k]==='string'&&(k!=='datum'||ev.datum))b[k]=ev[k];break}
+      case 'rueckgaengig':{const t=finde(ev);if(!t)break;const [z,b]=t;z.offen=z.offen||neu;
+        if(b.art==='ein')z.lager=Math.max(0,z.lager-b.anzahl);else{z.lager+=b.anzahl;z.ausgetragen=Math.max(0,z.ausgetragen-b.anzahl)}
+        z.buchungen.splice(z.buchungen.indexOf(b),1);break}}}
+  const listen=[...L.values()].sort((a,b)=>natCmp(a.name,b.name));
+  return {listen,sorten:[...S.values()].filter(s=>L.has(s.liste))}}
+function bestArten(extra){const a=((B.stand&&B.stand.arten&&B.stand.arten.length)?B.stand.arten:BEST_ARTEN).slice();
+  if(extra&&!a.includes(extra))a.push(extra);return a}
+function bestSortiert(sorten){const arten=bestArten(),r=a=>{const i=arten.indexOf(a);return i<0?arten.length:i};
+  return sorten.slice().sort((a,b)=>r(a.art)-r(b.art)||a.art.toLowerCase().localeCompare(b.art.toLowerCase(),'de')||natCmp(a.bezeichnung,b.bezeichnung)||natCmp(a.farbe,b.farbe))}
+const bestGleich=(a,b)=>bestSchl(a.art)===bestSchl(b.art)&&bestSchl(a.bezeichnung)===bestSchl(b.bezeichnung)&&bestSchl(bestFarbe(a.farbe))===bestSchl(bestFarbe(b.farbe));
+
+/* Navigation: eigener Stapel, jede Ebene ein Eintrag in der Browser-Historie (Zurück-Taste des Handys) */
+async function bestOeffnen(her){bestHer=her;bestStapel=[];bestSuche='';await bestLaden();bestGehe(zeigeBestand)}
+function bestGehe(fn){bestLeisteWeg();bestStapel.push(fn);try{history.pushState({v:'best'},'','#bestand')}catch(e){}fn()}
+function bestErsetzen(fn){bestStapel[bestStapel.length-1]=fn;fn()}
+function bestPop(){bestLeisteWeg();bestStapel.pop();
+  if(bestStapel.length){bestStapel[bestStapel.length-1]();return}
+  if(bestHer==='inv'){invUeb=true;invListeGepusht=false;zeigeInventar(false)}else zeigeListe()}
+async function bestNeuZeichnen(){const f=bestStapel[bestStapel.length-1];if(!f||ansicht!=='best')return;const y=window.scrollY;await f();window.scrollTo(0,y)}
+const bestBar=t=>h('div',{class:'bar'},h('button',{class:'icon',onclick:()=>history.back(),title:'Zurück'},'←'),
+  h('h1',{},logo(),h('span',{class:'t'},t)),h('button',{class:'icon',title:'Hell/Dunkel',onclick:themaWechseln},'◐'));
+function bestAnfang(){cur=null;curT=null;ansicht='best'}
+
+/* Hinweise oben */
+function bestBanner(){const n=bestOffen().length,ex=B.log.filter(e=>e.exportiert).length,m=B.info.meldung,out=[];
+  if(m&&Array.isArray(m.texte)&&m.texte.length)out.push(h('div',{class:'banner ruhig'},
+    h('b',{},m.texte.length===1?'1 Hinweis vom PC:':m.texte.length+' Hinweise vom PC:'),
+    h('ul',{style:'margin:6px 0 0;padding-left:18px'},m.texte.slice(0,8).map(t=>h('li',{},t))),
+    m.texte.length>8?h('div',{class:'hinweis'},'… und '+(m.texte.length-8)+' weitere'):null,
+    h('div',{class:'row',style:'margin-top:8px'},h('button',{class:'btn klein',onclick:async()=>{delete B.info.meldung;await bestSpeichern();bestNeuZeichnen()}},'Verstanden'))));
+  if(n)out.push(h('div',{class:'banner'},h('b',{},(n===1?'1 Änderung':n+' Änderungen')+' noch nicht am PC. '),
+    'Exportiere sie, bevor du sie im Büro einliest – so ist auch alles gesichert.'));
+  else if(ex)out.push(h('div',{class:'banner ruhig'},h('b',{},(ex===1?'1 Änderung':ex+' Änderungen')+' exportiert.'),' Der Stand vom PC fehlt noch.'));
+  return out}
+function bestKnoepfe(liste){return h('div',{class:'row',style:'margin-top:10px'},
+  h('button',{class:'btn klein'+(bestOffen().length?' primary':''),onclick:bestExport},'Änderungen exportieren'),
+  h('label',{class:'btn klein',style:'cursor:pointer'},'Stand vom PC einlesen',
+    h('input',{type:'file',accept:'.json,application/json',style:'display:none',onchange:bestDateiEinlesen})),
+  liste?h('button',{class:'btn klein',onclick:()=>bestGehe(bestListeForm(liste))},'Liste verwalten'):null)}
+const bestStandZeile=()=>h('div',{class:'hinweis',style:'margin-top:10px'},B.stand&&B.stand.exportiert?'Stand vom PC: '+bestZeit(B.stand.exportiert):'Noch kein Stand vom PC eingelesen.');
+
+/* Übersicht der Bestandslisten */
+async function zeigeBestand(){await bestLaden();bestAnfang();
+  const z=bestZustand(),lis=z.listen;
+  const vib=h('input',{type:'checkbox'});vib.checked=ls('best_vibration')!==false;vib.addEventListener('change',()=>ls('best_vibration',vib.checked));
+  $('#app').replaceChildren(bestBar('Bestand'),
+    h('div',{class:'wrap'},bestBanner(),
+      lis.length?h('div',{class:'hinweis',style:'margin-bottom:8px'},'Tippe auf eine Liste, um ihre Sorten zu sehen.')
+        :h('div',{class:'leer'},'Noch keine Bestandsliste.',h('br'),'Am PC im Reiter „Bestand“ unter „Handy ▾“ → „Ans Handy senden …“ den Stand speichern und hier einlesen – oder unten eine Liste anlegen.'),
+      lis.map(l=>{const ss=z.sorten.filter(s=>s.liste===l.uid),stk=ss.reduce((a,s)=>a+s.lager,0),leer=ss.filter(s=>s.lager===0).length;
+        return h('button',{class:'karte-liste',onclick:()=>{ls('best_aktiv',l.uid);bestSuche='';bestGehe(zeigeBestListe)}},h('b',{},l.name),
+          h('span',{class:'hinweis'},sortenText(ss.length)+' · '+stk+' Stück',leer?[' · ',h('span',{style:'color:var(--marke);font-weight:700'},leer+' ausverkauft')]:null),' ',
+          l.offen||ss.some(s=>s.offen)?h('span',{class:'badge warn'},'nicht am PC'):null)}),
+      bestKnoepfe(null),bestStandZeile(),
+      h('label',{class:'check',style:'margin-top:6px'},vib,'Kurze Vibration bei ＋ und −')),
+    h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:()=>bestGehe(bestListeNeuForm())},'＋ Neue Liste')),listen())}
+
+/* Eine Liste mit ihren Sorten: Karten mit ＋/− */
+async function zeigeBestListe(){await bestLaden();bestAnfang();
+  const z=bestZustand(),lis=z.listen;
+  if(!lis.length){bestErsetzen(zeigeBestand);return}
+  let aktiv=ls('best_aktiv');if(!lis.some(l=>l.uid===aktiv)){aktiv=lis[0].uid;ls('best_aktiv',aktiv)}
+  const inListe=bestSortiert(z.sorten.filter(s=>s.liste===aktiv));
+  const wahl=h('select',{style:'flex:1;min-width:0'},lis.map(l=>{const n=z.sorten.filter(s=>s.liste===l.uid).length;return h('option',{value:l.uid},l.name+' ('+sortenText(n)+')')}));
+  wahl.value=aktiv;wahl.addEventListener('change',()=>{ls('best_aktiv',wahl.value);bestSuche='';zeigeBestListe()});
+  const such=h('input',{type:'search',placeholder:'Suchen …',value:bestSuche,id:'bestsuche',style:'margin-bottom:6px',autocomplete:'off'});
+  such.addEventListener('input',()=>{bestSuche=such.value;clearTimeout(zeigeBestListe.t);zeigeBestListe.t=setTimeout(zeigeBestListe,250)});
+  const q=bestSchl(bestSuche),sicht=q?inListe.filter(s=>bestSchl(s.art+' '+s.bezeichnung+' '+s.farbe).includes(q)):inListe;
+  const gruppen=[];let art=null;
+  for(const s of sicht){if(s.art!==art){art=s.art;gruppen.push(h('div',{class:'gruppe'},art+' ('+sortenText(sicht.filter(x=>x.art===art).length)+')'))}gruppen.push(bestKarte(s))}
+  $('#app').replaceChildren(bestBar('Bestand'),
+    h('div',{class:'wrap'},bestBanner(),
+      h('div',{class:'row',style:'flex-wrap:nowrap;margin-bottom:10px'},wahl,h('button',{class:'btn klein',onclick:()=>bestGehe(bestListeNeuForm())},'＋ Liste')),
+      inListe.length?such:null,
+      sicht.length?gruppen:h('div',{class:'leer'},inListe.length?'Nichts gefunden.':'Noch keine Sorten in dieser Liste.',h('br'),inListe.length?'':'Tippe unten auf „Neue Sorte“.'),
+      bestKnoepfe(aktiv),bestStandZeile()),
+    h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:()=>bestGehe(bestSorteNeuForm(aktiv))},'＋ Neue Sorte')),listen());
+  if(q){such.focus();try{such.setSelectionRange(such.value.length,such.value.length)}catch(e){}}}
+function pmKnopf(text,klasse,aus,kurz,lang){
+  const b=h('button',{type:'button',class:'pm '+klasse+(aus?' aus':''),'aria-disabled':aus?'true':null,'aria-label':klasse==='plus'?'1 Stück eintragen':'1 Stück austragen'},text);
+  let t=null,lange=false;
+  b.addEventListener('pointerdown',()=>{lange=false;clearTimeout(t);t=setTimeout(()=>{lange=true;lang()},BEST_LANG_MS)});
+  for(const n of ['pointerup','pointerleave','pointercancel'])b.addEventListener(n,()=>clearTimeout(t));
+  b.addEventListener('click',()=>{if(lange){lange=false;return}if(!aus)kurz()});
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  return b}
+function bestKarte(s){const leer=s.lager===0;
+  return h('div',{class:'karte-liste sorte'},
+    h('div',{class:'kopfz',onclick:()=>bestGehe(bestSorteForm(s.uid))},
+      h('div',{style:'min-width:0'},h('b',{},s.bezeichnung),h('div',{class:'farbe'},s.farbe?[bestPunkt(s.farbe),s.farbe]:'ohne Farbe')),
+      s.offen?h('span',{class:'badge warn'},'nicht am PC'):null),
+    h('div',{class:'pmz'},
+      pmKnopf('−','minus',leer,()=>bestBuchen('austragen',s.uid,1),()=>leer?toast('Nichts mehr auf Lager'):bestAnzahl('austragen',s.uid)),
+      h('div',{class:'zahl'+(leer?' null':'')},h('big',{},String(s.lager)),h('small',{},'auf Lager')),
+      pmKnopf('＋','plus',false,()=>bestBuchen('eintragen',s.uid,1),()=>bestAnzahl('eintragen',s.uid))))}
+
+/* ＋ / −: sofort buchen; schnelles Mehrfachtippen wird zu einer Buchung; langes Drücken = Anzahl eingeben */
+async function bestBuchen(typ,uid,n,ausDialog){
+  const s=bestZustand().sorten.find(x=>x.uid===uid);if(!s)return;
+  if(typ==='austragen'){if(s.lager<=0){toast('Nichts mehr auf Lager');return}n=Math.min(n,s.lager)}
+  const jetzt=Date.now(),letzt=B.log[B.log.length-1];let ev;
+  if(!ausDialog&&letzt&&!letzt.exportiert&&letzt.typ===typ&&letzt.sorte===uid&&letzt.datum===heute()&&bestLetzterTipp
+     &&bestLetzterTipp.uid===letzt.uid&&jetzt-bestLetzterTipp.t<BEST_ZUSAMMEN_MS&&letzt.anzahl+n<=BEST_MAX){letzt.anzahl+=n;ev=letzt}
+  else ev=bestEreignis(typ,Object.assign({sorte:uid,sorte_name:sorteName(s),anzahl:n,datum:heute()},typ==='austragen'?{firma:'',ticket:'',notiz:''}:{}));
+  bestLetzterTipp=ausDialog?null:{uid:ev.uid,t:jetzt};
+  if(ls('best_vibration')!==false&&navigator.vibrate)try{navigator.vibrate(20)}catch(e){}
+  await bestSpeichern();await bestNeuZeichnen();bestLeiste(ev)}
+async function bestAnzahl(typ,uid){const s=bestZustand().sorten.find(x=>x.uid===uid);if(!s)return;
+  const max=typ==='austragen'?s.lager:BEST_MAX;
+  const n=await zahlFragen(typ==='eintragen'?'Stücke eintragen':'Stücke austragen',sorteName(s)+' · jetzt '+s.lager+' auf Lager',max);
+  if(n)bestBuchen(typ,uid,n,true)}
+function zahlFragen(titel,text,max){return new Promise(res=>{
+  const inp=h('input',{type:'number',inputmode:'numeric',min:1,max:max,placeholder:'1 bis '+max});
+  const ok=()=>{const n=parseInt(inp.value,10);if(!(n>=1&&n<=max)){toast('Bitte eine Zahl von 1 bis '+max);return}fertig(n)};
+  const d=h('dialog',{},h('h3',{style:'margin:0 0 6px'},titel),h('div',{class:'hinweis',style:'margin-bottom:10px'},text),inp,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'btn',style:'flex:1',onclick:()=>fertig(null)},'Abbrechen'),
+      h('button',{class:'btn primary',style:'flex:1',onclick:ok},'Buchen')));
+  let erledigt=false;const fertig=n=>{if(erledigt)return;erledigt=true;try{d.close()}catch(e){}d.remove();res(n)};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});d.addEventListener('close',()=>fertig(null));
+  document.body.append(d);d.showModal();setTimeout(()=>inp.focus(),50)})}
+function hinweisDialog(titel,text){return new Promise(res=>{
+  const d=h('dialog',{},h('h3',{style:'margin:0 0 6px'},titel),h('p',{style:'margin:0 0 14px'},text),
+    h('div',{class:'row'},h('button',{class:'btn primary',style:'flex:1',onclick:()=>d.close()},'Verstanden')));
+  d.addEventListener('close',()=>{d.remove();res()});document.body.append(d);d.showModal()})}
+
+/* Hinweisleiste nach ＋/− (8 s): „Firma nachtragen“ und „Rückgängig“ */
+function bestLeisteEl(){let el=$('#bestleiste');if(!el){el=h('div',{id:'bestleiste',class:'leiste',role:'status'});document.body.append(el)}return el}
+function bestLeiste(ev){const el=bestLeisteEl();
+  ersetze(el,h('b',{},ev.anzahl+' Stück '+(ev.typ==='eintragen'?'eingetragen':'ausgetragen')),
+    h('span',{class:'sub'},ev.sorte_name+' · '+de(ev.datum)),
+    h('div',{class:'lb'},ev.typ==='austragen'?h('button',{class:'voll',onclick:()=>bestGehe(bestNachtragForm({ev:ev.uid}))},'Firma nachtragen'):null,
+      h('button',{onclick:()=>{bestLeisteWeg();bestRueckgaengig(ev.uid)}},'Rückgängig')));
+  el.style.display='block';clearTimeout(bestLeisteTimer);bestLeisteTimer=setTimeout(bestLeisteWeg,BEST_LEISTE_MS)}
+function bestInfoLeiste(titel,text){const el=bestLeisteEl();
+  ersetze(el,h('b',{},titel),h('span',{class:'sub'},text),h('div',{class:'lb'},h('button',{class:'voll',onclick:bestLeisteWeg},'OK')));
+  el.style.display='block';clearTimeout(bestLeisteTimer);bestLeisteTimer=setTimeout(bestLeisteWeg,BEST_LEISTE_MS)}
+function bestLeisteWeg(){clearTimeout(bestLeisteTimer);const el=$('#bestleiste');if(el)el.style.display='none';bestLetzterTipp=null}
+async function bestRueckgaengig(evUid){await bestLaden();const ev=B.log.find(e=>e.uid===evUid);
+  if(ev&&!ev.exportiert)B.log=B.log.filter(e=>e.uid!==evUid&&!(e.bezug===evUid&&!e.exportiert));
+  else{const s=bestZustand().sorten.find(x=>x.buchungen.some(b=>b.ev===evUid));bestEreignis('rueckgaengig',{bezug:evUid,sorte_name:s?sorteName(s):''})}
+  bestLetzterTipp=null;await bestSpeichern();toast('Rückgängig gemacht');bestNeuZeichnen()}
+
+/* Austragen ergänzen: Firma, Ticket, Notiz (alles freiwillig), Datum */
+function bestFirmenZuletzt(){const f=ls('best_firmen');return Array.isArray(f)?f.slice(0,3):[]}
+function bestFirmaMerken(f){ls('best_firmen',[f].concat(bestFirmenZuletzt().filter(x=>x.toLowerCase()!==f.toLowerCase())).slice(0,3))}
+const bestPasst=(ziel,b)=>ziel.ev?b.ev===ziel.ev:!!(b.stuecke&&ziel.stuecke&&b.stuecke.join()===ziel.stuecke.join());
+function bestNachtragForm(ziel){let e=null;
+  return ()=>{bestAnfang();let s=null,b=null;
+    for(const x of bestZustand().sorten)for(const y of x.buchungen)if(y.art==='aus'&&bestPasst(ziel,y)){s=x;b=y}
+    if(!b){toast('Die Buchung gibt es nicht mehr');history.back();return}
+    if(!e)e={firma:b.firma||'',ticket:b.ticket||'',notiz:b.notiz||'',datum:b.datum||heute()};
+    const fi=feld('Firma (optional)',e,'firma',{list:'dl-firmen'});
+    const chips=bestFirmenZuletzt().map(f=>h('button',{type:'button',class:'vchip'+(f===e.firma?' aktiv':''),onclick:()=>{e.firma=f;bestNeuZeichnen()}},f));
+    $('#app').replaceChildren(bestBar('Austragen ergänzen'),
+      h('div',{class:'wrap'},h('div',{class:'hinweis',style:'margin-bottom:10px'},b.anzahl+' Stück · '+sorteName(s)),
+        fi,chips.length?h('div',{class:'vchips',style:'margin:-4px 0 10px'},chips):null,
+        h('div',{class:'grid2'},feld('Ticket-Nr. (optional)',e,'ticket',{mode:'numeric'}),feld('Datum',e,'datum',{type:'date'})),
+        feld('Notiz (optional)',e,'notiz')),
+      h('div',{class:'fuss'},h('button',{class:'btn',onclick:()=>history.back()},'Abbrechen'),
+        h('button',{class:'btn primary',onclick:()=>bestNachtragSpeichern(ziel,e,s)},'Speichern')),listen())}}
+async function bestNachtragSpeichern(ziel,e,s){
+  const w={firma:bestSauber(e.firma,'firma'),ticket:bestSauber(e.ticket,'ticket').replace(/^#\s*/,''),notiz:bestSauber(e.notiz,'notiz')};
+  if(/^\d{4}-\d\d-\d\d$/.test(e.datum||''))w.datum=e.datum;
+  const ev=ziel.ev&&B.log.find(x=>x.uid===ziel.ev);
+  if(ev&&!ev.exportiert)Object.assign(ev,w);
+  else{const alt=B.log.find(x=>!x.exportiert&&x.typ==='austragen_ergaenzen'&&bestPasst(ziel,{ev:x.bezug,stuecke:x.stuecke}));
+    if(alt)Object.assign(alt,w);
+    else bestEreignis('austragen_ergaenzen',Object.assign(ziel.ev?{bezug:ziel.ev}:{stuecke:ziel.stuecke.slice()},{sorte_name:sorteName(s)},w))}
+  if(w.firma)bestFirmaMerken(w.firma);
+  await bestSpeichern();toast('Gespeichert');history.back()}
+
+/* Farbe: Punkte zum Antippen oder eigene Farbe */
+function bestFarbWahl(e){const frei=h('input',{type:'text',maxlength:30,placeholder:'oder eigene Farbe, z. B. petrol',autocomplete:'off'});
+  const box=h('div',{class:'vchips'});
+  const zeichne=()=>ersetze(box,Object.keys(BEST_FARBEN).map(f=>h('button',{type:'button',class:'vchip'+(bestSchl(e.farbe)===bestSchl(f)?' aktiv':''),
+    onclick:()=>{e.farbe=bestSchl(e.farbe)===bestSchl(f)?'':f;frei.value='';zeichne()}},bestPunkt(f),f)));
+  frei.value=e.farbe&&!Object.keys(BEST_FARBEN).some(f=>bestSchl(f)===bestSchl(e.farbe))?e.farbe:'';
+  frei.addEventListener('input',()=>{e.farbe=frei.value;zeichne()});zeichne();
+  return h('div',{class:'field'},h('label',{},'Farbe (optional)'),box,frei)}
+function bestArtWahl(e){const s=h('select',{},bestArten(e.art).map(a=>h('option',{value:a},a)));s.value=e.art;
+  s.addEventListener('change',()=>{e.art=s.value});return h('div',{class:'field'},h('label',{},'Art'),s)}
+
+/* Neue Sorte */
+function bestSorteNeuForm(listeUid){const e={liste:listeUid,art:'',bezeichnung:'',farbe:'',anzahl:0};
+  return ()=>{bestAnfang();const z=bestZustand();if(!z.listen.some(l=>l.uid===e.liste))e.liste=(z.listen[0]||{}).uid;
+    if(!e.art){const l=B.log.slice().reverse().find(x=>x.typ==='sorte_neu');e.art=l&&bestArten().includes(l.art)?l.art:bestArten()[0]}
+    const ls1=h('select',{},z.listen.map(l=>h('option',{value:l.uid},l.name)));ls1.value=e.liste;ls1.addEventListener('change',()=>{e.liste=ls1.value});
+    const zahl=h('input',{type:'number',inputmode:'numeric',min:0,max:BEST_MAX,value:String(e.anzahl)});
+    const setze=n=>{e.anzahl=Math.max(0,Math.min(BEST_MAX,n|0));zahl.value=String(e.anzahl)};
+    zahl.addEventListener('input',()=>{e.anzahl=Math.max(0,Math.min(BEST_MAX,parseInt(zahl.value,10)||0))});
+    const bz=feld('Bezeichnung',e,'bezeichnung');bz.querySelector('input').setAttribute('maxlength','120');bz.querySelector('input').setAttribute('placeholder','z. B. Cat6 3 m');
+    $('#app').replaceChildren(bestBar('Neue Sorte'),
+      h('div',{class:'wrap'},h('div',{class:'field'},h('label',{},'Liste'),ls1),bestArtWahl(e),bz,bestFarbWahl(e),
+        h('div',{class:'field'},h('label',{},'Anzahl jetzt im Lager'),
+          h('div',{class:'stepper'},h('button',{type:'button',class:'pm',onclick:()=>setze(e.anzahl-1)},'−'),zahl,h('button',{type:'button',class:'pm plus',onclick:()=>setze(e.anzahl+1)},'＋')),
+          h('div',{class:'hinweis'},'Wird als Eintragung von heute gebucht. Bei 0 bleibt die Sorte leer.'))),
+      h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:()=>bestSorteAnlegen(e)},'Sorte anlegen')),listen());
+    if(!e.bezeichnung)setTimeout(()=>{const i=bz.querySelector('input');if(i)i.focus()},50)}}
+async function bestSorteAnlegen(e){
+  const neu={art:bestSauber(e.art,'art')||'Sonstiges',bezeichnung:bestSauber(e.bezeichnung,'bezeichnung'),farbe:bestFarbe(e.farbe)};
+  if(!neu.bezeichnung){toast('Bitte eine Bezeichnung eingeben');return}
+  const z=bestZustand(),l=z.listen.find(x=>x.uid===e.liste);if(!l){toast('Bitte eine Liste wählen');return}
+  const vorh=z.sorten.find(s=>s.liste===l.uid&&bestGleich(s,neu));
+  if(vorh){if(!e.anzahl){toast('Diese Sorte gibt es schon');return}
+    if(!confirm('Diese Sorte gibt es schon – '+e.anzahl+' Stück dazu eintragen?\n\n'+sorteName(vorh)+' (jetzt '+vorh.lager+' auf Lager)'))return;
+    bestEreignis('eintragen',{sorte:vorh.uid,sorte_name:sorteName(vorh),anzahl:e.anzahl,datum:heute()})}
+  else{const uid=neueId();bestEreignis('sorte_neu',Object.assign({liste:l.uid,liste_name:l.name,sorte:uid},neu));
+    if(e.anzahl>0)bestEreignis('eintragen',{sorte:uid,sorte_name:sorteName(neu),anzahl:e.anzahl,datum:heute()})}
+  ls('best_aktiv',l.uid);await bestSpeichern();toast('Sorte angelegt');history.back()}
+
+/* Sorte öffnen: ändern, letzte Buchungen mit Nachtragen, löschen */
+function bestSorteForm(uid){let e=null;
+  return ()=>{bestAnfang();const s=bestZustand().sorten.find(x=>x.uid===uid);
+    if(!s){toast('Die Sorte gibt es nicht mehr');history.back();return}
+    if(!e)e={art:s.art,bezeichnung:s.bezeichnung,farbe:s.farbe};
+    const zeile=b=>h('div',{class:'verl'},
+      h('div',{},h('b',{},(b.art==='ein'?'＋':'−')+b.anzahl),' '+de(b.datum),h('br'),
+        h('span',{class:'hinweis'},b.art==='ein'?'Eintragung':([b.firma,b.ticket?'Ticket '+b.ticket:'',b.notiz].filter(Boolean).join(' · ')||'ohne Firma'))),
+      h('div',{class:'row',style:'gap:6px'},
+        b.art==='aus'&&(b.ev||(b.stuecke&&b.stuecke.length))?h('button',{class:'btn klein',onclick:()=>bestGehe(bestNachtragForm(b.ev?{ev:b.ev}:{stuecke:b.stuecke}))},b.firma||b.ticket||b.notiz?'ändern':'nachtragen'):null,
+        b.quelle==='handy'?h('button',{class:'btn klein',onclick:()=>{if(confirm('Diese Buchung zurücknehmen?'))bestRueckgaengig(b.ev)}},'Rückgängig'):null,
+        b.quelle==='pc'?h('span',{class:'badge ok'},'am PC'):b.neu?h('span',{class:'badge warn'},'nicht am PC'):h('span',{class:'badge grau'},'exportiert')));
+    const bz=feld('Bezeichnung',e,'bezeichnung');bz.querySelector('input').setAttribute('maxlength','120');
+    $('#app').replaceChildren(bestBar('Sorte'),
+      h('div',{class:'wrap'},bestArtWahl(e),bz,bestFarbWahl(e),
+        h('div',{class:'hinweis',style:'margin:-4px 0 6px'},s.lager+' auf Lager · '+s.ausgetragen+' ausgetragen'),
+        h('div',{class:'gruppe'},'Letzte Buchungen'),
+        s.buchungen.length?s.buchungen.slice(0,15).map(zeile):h('div',{class:'hinweis'},'Noch keine Buchungen.')),
+      h('div',{class:'fuss'},h('button',{class:'btn danger',onclick:()=>bestSorteLoeschen(s)},'Sorte löschen'),
+        h('button',{class:'btn primary',onclick:()=>bestSorteSpeichern(s,e)},'Speichern')),listen())}}
+async function bestSorteSpeichern(s,e){
+  const neu={art:bestSauber(e.art,'art')||'Sonstiges',bezeichnung:bestSauber(e.bezeichnung,'bezeichnung'),farbe:bestFarbe(e.farbe)};
+  if(!neu.bezeichnung){toast('Bitte eine Bezeichnung eingeben');return}
+  if(neu.art===s.art&&neu.bezeichnung===s.bezeichnung&&neu.farbe===s.farbe){history.back();return}
+  if(bestZustand().sorten.some(x=>x.uid!==s.uid&&x.liste===s.liste&&bestGleich(x,neu))){toast('Diese Sorte gibt es in der Liste schon');return}
+  const anlage=B.log.find(x=>!x.exportiert&&x.typ==='sorte_neu'&&x.sorte===s.uid);
+  const aend=B.log.slice().reverse().find(x=>!x.exportiert&&x.typ==='sorte_aendern'&&x.sorte===s.uid);
+  if(anlage)Object.assign(anlage,neu);
+  else if(aend)Object.assign(aend,neu);
+  else bestEreignis('sorte_aendern',Object.assign({sorte:s.uid,sorte_name:sorteName(s),vorher:{art:s.art,bezeichnung:s.bezeichnung,farbe:s.farbe}},neu));
+  for(const x of B.log)if(!x.exportiert&&x.sorte===s.uid&&x.typ!=='sorte_aendern')x.sorte_name=sorteName(neu);
+  await bestSpeichern();toast('Gespeichert');history.back()}
+async function bestSorteLoeschen(s){const n=s.buchungen.length;
+  if(!confirm('Sorte löschen?\n\n„'+sorteName(s)+'“ mit '+s.lager+' Stück auf Lager'+(n?' und '+n+(n===1?' Buchung':' Buchungen'):'')+' wird gelöscht. Das lässt sich am Handy nicht rückgängig machen.'))return;
+  if(B.log.some(x=>!x.exportiert&&x.typ==='sorte_neu'&&x.sorte===s.uid)){   // nur am Handy angelegt: nichts zu senden
+    const weg=new Set(B.log.filter(x=>x.sorte===s.uid).map(x=>x.uid));B.log=B.log.filter(x=>!weg.has(x.uid)&&!(x.bezug&&weg.has(x.bezug)))}
+  else bestEreignis('sorte_loeschen',{sorte:s.uid,sorte_name:sorteName(s)});
+  await bestSpeichern();toast('Sorte gelöscht');history.back()}
+
+/* Neue Liste, Liste verwalten (umbenennen, löschen – nur leer, mindestens eine bleibt) */
+function bestListeNeuForm(){const e={name:''};
+  return ()=>{bestAnfang();const fn=feld('Name der Liste',e,'name');const i=fn.querySelector('input');i.setAttribute('maxlength','60');i.setAttribute('placeholder','z. B. Werkstatt');
+    $('#app').replaceChildren(bestBar('Neue Liste'),
+      h('div',{class:'wrap'},fn,h('div',{class:'hinweis'},'Eine Sorte gehört immer zu genau einer Liste. Die gleiche Sorte darf in mehreren Listen vorkommen, jede Liste zählt für sich.')),
+      h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:()=>bestListeAnlegen(e)},'Liste anlegen')),listen());
+    setTimeout(()=>i.focus(),50)}}
+async function bestListeAnlegen(e){const name=bestSauber(e.name,'liste');if(!name){toast('Bitte einen Namen eingeben');return}
+  if(bestZustand().listen.some(l=>bestSchl(l.name)===bestSchl(name))){toast('Eine Liste mit diesem Namen gibt es schon');return}
+  const ev=bestEreignis('liste_neu',{liste:neueId(),name});ls('best_aktiv',ev.liste);bestSuche='';await bestSpeichern();toast('Liste angelegt');
+  bestErsetzen(zeigeBestListe)}
+function bestListeForm(uid){let e=null;
+  return ()=>{bestAnfang();const z=bestZustand(),l=z.listen.find(x=>x.uid===uid);
+    if(!l){toast('Die Liste gibt es nicht mehr');history.back();return}
+    if(!e)e={name:l.name};
+    const ss=z.sorten.filter(s=>s.liste===uid),stk=ss.reduce((a,s)=>a+s.lager,0),letzte=z.listen.length<=1;
+    const fn=feld('Name der Liste',e,'name');fn.querySelector('input').setAttribute('maxlength','60');
+    $('#app').replaceChildren(bestBar('Liste verwalten'),
+      h('div',{class:'wrap'},
+        h('div',{class:'card'},fn,h('button',{class:'btn',style:'width:100%',onclick:()=>bestListeUmbenennen(l,e)},'Umbenennen')),
+        h('div',{class:'card'},h('b',{},ss.length?'In dieser Liste: '+sortenText(ss.length)+' · '+stk+' Stück':'In dieser Liste sind keine Sorten.'),
+          h('div',{class:'hinweis',style:'margin-top:4px'},letzte?'Mindestens eine Liste bleibt – die letzte Liste lässt sich nicht löschen. Umbenennen geht.'
+            :ss.length?'Lösche zuerst die Sorten. Sorten in eine andere Liste verschieben geht am PC.':'Die Liste ist leer und lässt sich löschen.'))),
+      h('div',{class:'fuss'},h('button',{class:'btn danger',disabled:letzte,onclick:()=>bestListeLoeschen(l,ss.length)},'Liste löschen')),listen())}}
+async function bestListeUmbenennen(l,e){const name=bestSauber(e.name,'liste');if(!name){toast('Bitte einen Namen eingeben');return}
+  if(name===l.name){toast('Der Name ist unverändert');return}
+  if(bestZustand().listen.some(x=>x.uid!==l.uid&&bestSchl(x.name)===bestSchl(name))){toast('Eine Liste mit diesem Namen gibt es schon');return}
+  const anlage=B.log.find(x=>!x.exportiert&&x.typ==='liste_neu'&&x.liste===l.uid);
+  const aend=B.log.slice().reverse().find(x=>!x.exportiert&&x.typ==='liste_umbenennen'&&x.liste===l.uid);
+  if(anlage)anlage.name=name;else if(aend)aend.name=name;
+  else bestEreignis('liste_umbenennen',{liste:l.uid,liste_name:l.name,name,vorher:l.name});
+  await bestSpeichern();toast('Umbenannt');history.back()}
+async function bestListeLoeschen(l,nSorten){
+  if(bestZustand().listen.length<=1){toast('Mindestens eine Liste bleibt');return}
+  if(nSorten){await hinweisDialog('Liste kann nicht gelöscht werden','Die Liste „'+l.name+'“ enthält noch '+sortenText(nSorten)+'. Lösche erst die Sorten.');return}
+  if(!confirm('Liste „'+l.name+'“ wirklich löschen?\n\nDie Liste ist leer.'))return;
+  if(B.log.some(x=>!x.exportiert&&x.typ==='liste_neu'&&x.liste===l.uid))B.log=B.log.filter(x=>x.liste!==l.uid);
+  else bestEreignis('liste_loeschen',{liste:l.uid,liste_name:l.name});
+  if(ls('best_aktiv')===l.uid)ls('best_aktiv','');
+  await bestSpeichern();toast('Liste gelöscht');history.back()}   /* zurück zur Liste: zeigt dann die erste andere Liste */
+
+/* Export: nur die noch nicht exportierten Änderungen, Datei im Download-Ordner */
+const bestEvText=ev=>({liste_neu:()=>'Neue Liste „'+ev.name+'“',liste_umbenennen:()=>'Liste „'+ev.liste_name+'“ → „'+ev.name+'“',
+  liste_loeschen:()=>'Liste „'+ev.liste_name+'“ löschen',sorte_neu:()=>'Neue Sorte '+sorteName(ev),sorte_aendern:()=>ev.sorte_name+' → '+sorteName(ev),
+  sorte_loeschen:()=>ev.sorte_name+' löschen',eintragen:()=>'＋'+ev.anzahl+' '+ev.sorte_name,austragen:()=>'−'+ev.anzahl+' '+ev.sorte_name,
+  austragen_ergaenzen:()=>ev.sorte_name+': '+([ev.firma,ev.ticket?'Ticket '+ev.ticket:'',ev.notiz].filter(Boolean).join(' · ')||'Angaben geleert'),
+  rueckgaengig:()=>ev.sorte_name+': Buchung zurückgenommen'}[ev.typ]||(()=>ev.typ))();
+async function bestExport(){await bestLaden();const offen=bestOffen();if(!offen.length){toast('Nichts zu exportieren');return}
+  const d=new Date(),name='Bestand_Aenderungen_'+heute()+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'.json';
+  const o={format:'dats-bestand',version:1,art:'aenderungen',exportiert:d.toISOString(),stand_vom:(B.stand&&B.stand.exportiert)||'',
+    ereignisse:offen.map(e=>{const r=Object.assign({},e);delete r.exportiert;return r})};
+  const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'})),download:name});
+  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+  const jetzt=Date.now();offen.forEach(e=>{e.exportiert=jetzt});await bestSpeichern();
+  bestGehe(()=>{bestAnfang();
+    $('#app').replaceChildren(bestBar('Bestand'),
+      h('div',{class:'wrap'},h('div',{class:'banner ruhig'},h('b',{},(offen.length===1?'1 Änderung':offen.length+' Änderungen')+' exportiert.'),' Der Stand vom PC fehlt noch.'),
+        h('div',{class:'card'},h('b',{},'✔ Datei erstellt'),h('div',{class:'hinweis',style:'margin:2px 0 10px;word-break:break-all'},name,h('br'),'im Download-Ordner des Handys'),
+          offen.slice(0,12).map(ev=>h('div',{class:'verl'},h('span',{},bestEvText(ev)))),offen.length>12?h('div',{class:'hinweis'},'… und '+(offen.length-12)+' weitere'):null),
+        h('div',{class:'card'},h('b',{},'Und jetzt?'),h('div',{class:'hinweis',style:'margin-top:4px'},'1. Handy per Kabel an den PC.',h('br'),
+          '2. In DaTs im Reiter „Bestand“ unter „Handy ▾“ → „Vom Handy holen …“.',h('br'),'3. DaTs bucht die Änderungen und speichert den neuen Stand fürs Handy.',h('br'),
+          '4. Die Datei ins Download des Handys kopieren und hier „Stand vom PC einlesen“ tippen.')),
+        bestKnoepfe(null)),
+      h('div',{class:'fuss'},h('button',{class:'btn primary',onclick:()=>history.back()},'Fertig')),listen())})}
+
+/* Stand vom PC einlesen: ersetzt den Stand, eigene noch nicht angekommene Änderungen bleiben und gelten obendrauf */
+function bestStandSauber(o){const str=x=>x==null?'':String(x),arr=x=>Array.isArray(x)?x:[],obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
+  const zahl=x=>Math.max(0,parseInt(x,10)||0),al=obj(o.aliase);
+  return {exportiert:str(o.exportiert),arten:arr(o.arten).map(str).filter(Boolean),
+    listen:arr(o.listen).filter(l=>l&&l.uid).map(l=>({uid:str(l.uid),name:str(l.name)})),
+    sorten:arr(o.sorten).filter(s=>s&&s.uid).map(s=>({uid:str(s.uid),liste:str(s.liste),art:str(s.art),bezeichnung:str(s.bezeichnung),
+      farbe:str(s.farbe),lager:zahl(s.lager),ausgetragen:zahl(s.ausgetragen),
+      buchungen:arr(s.buchungen).filter(b=>b&&(b.art==='ein'||b.art==='aus')).map(b=>Object.assign({datum:str(b.datum),art:b.art,anzahl:zahl(b.anzahl),
+        firma:str(b.firma),ticket:str(b.ticket),notiz:str(b.notiz)},Array.isArray(b.stuecke)?{stuecke:b.stuecke.map(str)}:{}))})),
+    eingelesen:arr(o.eingelesen).map(str),hinweise:obj(o.hinweise),aliase:{listen:obj(al.listen),sorten:obj(al.sorten)}}}
+async function bestStandUebernehmen(o){await bestLaden();
+  if((parseInt(o.version,10)||0)>1){toast('Neuere Datei vom PC – bitte DaTs Mobil aktualisieren');return false}
+  if(!Array.isArray(o.listen)||!Array.isArray(o.sorten)){toast('Der Stand vom PC ist unvollständig');return false}
+  const neu=bestStandSauber(o);
+  if(B.stand&&B.stand.exportiert&&neu.exportiert&&neu.exportiert<B.stand.exportiert
+     &&!confirm('Dieser Stand vom PC ('+bestZeit(neu.exportiert)+') ist älter als der vorhandene ('+bestZeit(B.stand.exportiert)+'). Trotzdem einlesen?'))return false;
+  const bekannt=new Set(neu.eingelesen),angekommen=B.log.filter(e=>bekannt.has(e.uid));
+  const texte=angekommen.map(e=>neu.hinweise[e.uid]).filter(t=>typeof t==='string'&&t);
+  B.log=B.log.filter(e=>!bekannt.has(e.uid));B.log.forEach(e=>{e.exportiert=0});   // nicht angekommen: wieder „nicht am PC“
+  neu.eingelesen=[];neu.hinweise={};B.stand=neu;
+  const namen=new Map(bestZustand().sorten.map(s=>[s.uid,sorteName(s)]));   // Namen in den offenen Änderungen auffrischen (PC-Name gilt)
+  for(const e of B.log)if(e.sorte&&e.typ!=='sorte_aendern'&&namen.has(e.sorte))e.sorte_name=namen.get(e.sorte);
+  if(texte.length)B.info.meldung={texte:((B.info.meldung&&B.info.meldung.texte)||[]).concat(texte).slice(-50)};
+  await bestSpeichern(true);
+  bestInfoLeiste('Stand vom PC eingelesen',bestZeit(neu.exportiert)+' · '+angekommen.length+(angekommen.length===1?' Änderung':' Änderungen')+' vom Handy am PC angekommen'
+    +(B.log.length?' · '+B.log.length+' noch nicht am PC':'')+(texte.length?' · '+texte.length+(texte.length===1?' Hinweis':' Hinweise'):''));
+  return true}
+async function bestDateiEinlesen(ev){const d=ev.target.files[0];ev.target.value='';if(!d)return;let o;
+  try{o=JSON.parse(await d.text())}catch(e){toast('„'+d.name+'“ ist nicht lesbar');return}
+  if(!o||o.format!=='dats-bestand'){toast('„'+d.name+'“ ist kein Stand vom PC');return}
+  if(o.art!=='stand'){toast('Das ist eine Änderungsdatei vom Handy – sie gehört an den PC');return}
+  if(await bestStandUebernehmen(o))bestNeuZeichnen()}
 
 function themaSetzen(t){document.documentElement.setAttribute('data-theme',t)}
 function themaWechseln(){const t=document.documentElement.getAttribute('data-theme')==='dark'?'hell':'dark';themaSetzen(t);ls('thema',t)}
