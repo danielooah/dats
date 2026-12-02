@@ -1265,7 +1265,10 @@ function bestZustand(){
   const listen=[...L.values()].sort((a,b)=>natCmp(a.name,b.name));
   return {listen,sorten:[...S.values()].filter(s=>L.has(s.liste))}}
 function bestArten(extra){const a=((B.stand&&B.stand.arten&&B.stand.arten.length)?B.stand.arten:BEST_ARTEN).slice();
-  if(extra&&!a.includes(extra))a.push(extra);return a}
+  const bek=new Set(a.map(bestSchl)),eig=[];   // eigene Arten vorhandener Sorten (Stand + Handy) hinten anhängen
+  for(const s of bestZustand().sorten){const k=bestSchl(s.art);if(s.art&&!bek.has(k)){bek.add(k);eig.push(s.art)}}
+  eig.sort((x,y)=>x.toLowerCase().localeCompare(y.toLowerCase(),'de'));a.push(...eig);
+  if(extra&&!bek.has(bestSchl(extra)))a.push(extra);return a}
 function bestSortiert(sorten){const arten=bestArten(),r=a=>{const i=arten.indexOf(a);return i<0?arten.length:i};
   return sorten.slice().sort((a,b)=>r(a.art)-r(b.art)||a.art.toLowerCase().localeCompare(b.art.toLowerCase(),'de')||natCmp(a.bezeichnung,b.bezeichnung)||natCmp(a.farbe,b.farbe))}
 const bestGleich=(a,b)=>bestSchl(a.art)===bestSchl(b.art)&&bestSchl(a.bezeichnung)===bestSchl(b.bezeichnung)&&bestSchl(bestFarbe(a.farbe))===bestSchl(bestFarbe(b.farbe));
@@ -1438,8 +1441,13 @@ function bestFarbWahl(e){const frei=h('input',{type:'text',maxlength:30,placehol
   frei.value=e.farbe&&!Object.keys(BEST_FARBEN).some(f=>bestSchl(f)===bestSchl(e.farbe))?e.farbe:'';
   frei.addEventListener('input',()=>{e.farbe=frei.value;zeichne()});zeichne();
   return h('div',{class:'field'},h('label',{},'Farbe (optional)'),box,frei)}
-function bestArtWahl(e){const s=h('select',{},bestArten(e.art).map(a=>h('option',{value:a},a)));s.value=e.art;
-  s.addEventListener('change',()=>{e.art=s.value});return h('div',{class:'field'},h('label',{},'Art'),s)}
+function bestArtWahl(e){const EIGEN='__eigen__',liste=bestArten(e.art);
+  const s=h('select',{},liste.map(a=>h('option',{value:a},a)).concat([h('option',{value:EIGEN},'Eigene Art eintippen …')]));s.value=e.art;
+  const frei=h('input',{type:'text',maxlength:60,placeholder:'z. B. Switch, PoE-Adapter, IP-Kamera',autocomplete:'off',style:'display:none;margin-top:8px'});
+  s.addEventListener('change',()=>{if(s.value===EIGEN){e.art=frei.value;frei.style.display='';frei.focus()}
+    else{e.art=s.value;frei.style.display='none'}});
+  frei.addEventListener('input',()=>{e.art=frei.value});
+  return h('div',{class:'field'},h('label',{},'Art'),s,frei)}
 
 /* Neue Sorte */
 function bestSorteNeuForm(listeUid){const e={liste:listeUid,art:'',bezeichnung:'',farbe:'',anzahl:0};
