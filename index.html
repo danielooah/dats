@@ -311,7 +311,8 @@ const FERN=['NinjaOne','TeamViewer','AnyDesk','Windows-Remotedesktop','Sonstiges
 const KONTO_ARTEN=['E-Mail','Programm/App','Benutzer','Sonstiges'];
 const KONTO_TYPEN=['Lokal','Administrator','Domäne','Microsoft 365','Microsoft-Konto','Exchange','IMAP','POP3','Apple-ID','Google-Konto','Sonstiges'];
 const STANDARD_VORLAGEN={'Standard-Arbeitsplatz':['Microsoft 365 Apps','Google Chrome','Mozilla Firefox','Adobe Acrobat Reader','7-Zip','NinjaOne Agent','ESET Endpoint Security'],'Server':['NinjaOne Agent','ESET Server Security','7-Zip']};
-const UEBERNEHMEN=['typ','art','eingerichtet_von','grundkonfig','grundkonfig_notiz','ninjaone','eset','windows_version','updates','software','fern_tool','wlan','ninja_remote','energiemodus','hoechstleistung'];
+const UEBERNEHMEN=['typ','art','eingerichtet_von','grundkonfig','grundkonfig_notiz','ninjaone','eset','windows_version','updates','software','fern_tool','wlan','ninja_remote','energiemodus','hoechstleistung',
+  'verschluesselung','firewall','schnellstart','bild_netz','bild_akku','standby_netz','standby_akku','app_acrobat','app_firefox','app_winrar','app_m365','app_teams','app_securepoint','app_wireguard'];
 const ALT_DATENTRAEGER=['nicht ausgebaut / nicht relevant','ausgebaut und beim Kunden belassen','sicher gelöscht','physisch vernichtet'];
 const ALT_LOESCH=['Secure Erase (Hersteller-Tool)','DBAN / Überschreiben','Windows-Zurücksetzen (nur Datenträger neu aufgesetzt)','Löschen per Diskpart clean all','Mechanisch zerstört'];
 const ALT_ENTSORGUNG=['Mitgenommen zur Entsorgung','Entsorger / Wertstoffhof','Beim Kunden belassen','Weiterverwendet / verkauft'];
@@ -330,6 +331,19 @@ const KOPF_NEU=['kundennr','auftragsdatum','lieferdatum'];
 const FELDER_NEU=['artikelnr'];
 const HAKEN_NEU=['ninja_remote','energiemodus','hoechstleistung'];
 const NL_SPALTEN=[['buchstabe','Buchstabe (z. B. S:)'],['name','Name'],['unc','UNC-Pfad']];
+/* Grundkonfiguration seit dats-mobil-20 (Format bleibt Version 1, alle optional, wie Desktop austausch.py MOBIL_GRUND_…):
+   Gerät schnellstart, bild_netz, bild_akku, standby_netz, standby_akku (Text wie am PC; Haken „Schnellstart aus“ =
+   "deaktiviert") und die Haken verschluesselung, firewall, client_name_neu, app_… . Exportiert wird ein Schlüssel nur,
+   wenn er am Gerät vorhanden ist (neue Geräte, am Handy angefasst oder vom PC mitgeschickt) – sonst bleibt der Wert am PC. */
+const GRUND_TEXT=['schnellstart','bild_netz','bild_akku','standby_netz','standby_akku'];
+const GRUND_BASIS=[['app_acrobat','Adobe Acrobat'],['app_firefox','Firefox'],['app_winrar','WinRAR']];
+const GRUND_WEITERE=[['app_m365','Microsoft 365'],['app_teams','Microsoft Teams'],['app_securepoint','Securepoint'],['app_wireguard','WireGuard']];
+const GRUND_HAKEN=['verschluesselung','firewall','client_name_neu',...GRUND_BASIS.map(x=>x[0]),...GRUND_WEITERE.map(x=>x[0])];
+const ENERGIE_STUFEN=['1 Minute','2 Minuten','3 Minuten','5 Minuten','10 Minuten','15 Minuten','20 Minuten','25 Minuten','30 Minuten','45 Minuten','1 Stunde','2 Stunden','3 Stunden','4 Stunden','5 Stunden','Nie'];
+const OHNE_AKKU=['Windows-Rechner','Server','NUC','Drucker','Router','Firewall','Telefonanlage','Netzwerkgerät','Switch','Access Point','NAS','USV','Serverschrank / Rack'];
+/* Haken „Schnellstart aus“ aus der Textspalte schnellstart (wie Desktop schnellstart_ist_aus / schnellstart_wert) */
+const schnellstartAus=w=>String(w||'').trim().toLowerCase()==='deaktiviert';
+const schnellstartWert=(aus,bisher)=>aus?'deaktiviert':(schnellstartAus(bisher)?'':String(bisher||''));
 
 /* ---------- Hilfen ---------- */
 const $=s=>document.querySelector(s);
@@ -397,7 +411,9 @@ function neuesGeraet(datum){return {uid:neueId(),bezeichnung:'',client_name:'',f
   alt_bezeichnung:'',alt_sn:'',alt_datentraeger:'',alt_loeschmethode:'',alt_loeschdatum:'',alt_entsorgung:'',alt_uebergeben_an:'',alt_notiz:'',
   dom_beigetreten:false,dom_ou:'',dom_benutzer:'',domaene:'',netzlaufwerke:'',dns:'',vlan:'',firmware:'',config_gesichert:false,checkliste_name:'',checkliste:[],
   rack_standort:'',rack_groesse:'',rack_notiz:'',tel_anlage:'',tel_provider:'',tel_rufnummern:'',vorort:[],komponenten:[],verkabelung:[],telefonie:[],
-  software:[],konten:[],fotos:[],artikelnr:'',ninja_remote:false,energiemodus:false,hoechstleistung:false,netzlaufwerke_liste:[]}}
+  software:[],konten:[],fotos:[],artikelnr:'',ninja_remote:false,energiemodus:false,hoechstleistung:false,netzlaufwerke_liste:[],
+  schnellstart:'',bild_netz:'',bild_akku:'',standby_netz:'',standby_akku:'',verschluesselung:false,firewall:false,client_name_neu:false,
+  app_acrobat:false,app_firefox:false,app_winrar:false,app_m365:false,app_teams:false,app_securepoint:false,app_wireguard:false}}
 function neueEinrichtung(firma){const d=heute();return {uid:neueId(),kunde:'',firma:firma||'',adresse:'',datum:d,kundennr:'',auftragsdatum:'',lieferdatum:'',gast_wlan:false,gast_ssid:'',gast_pw:'',unterschrift:'',unterschrift_name:'',unterschrift_datum:'',geraete:[neuesGeraet(d)],geaendert:Date.now(),exportiert:0}}
 function vorlagen(){const v=ls('vorlagen');return v&&typeof v==='object'?v:JSON.parse(JSON.stringify(STANDARD_VORLAGEN))}
 
@@ -686,12 +702,34 @@ function geraetZeichnen(){
     ersetze(codeBox,h('label',{class:'check'},c,'Entsperrcode'),codeAn?feld('Code',g,'entsperrcode',{secret:true}):null)};
   codeZeichnen();
 
-  const mitSystem=istWindows||g.windows_version||g.updates||g.energiemodus||g.hoechstleistung;
+  /* Grundkonfiguration (wie Desktop, Variante B): Haken „Neuer Client-Name“ mit Feld (nur mit Haken bedienbar; eingetragener
+     Name = Haken gesetzt; Haken weg löscht den Namen nach Rückfrage), „Schnellstart aus“ aus der Spalte schnellstart */
+  const cnFeld=feld('Client-Name',g,'client_name',{on:titelAkt});const cnI=cnFeld.querySelector('input');
+  const cnHaken=h('input',{type:'checkbox'});cnHaken.checked=!!(g.client_name_neu||(g.client_name||'').trim());
+  const cnAkt=()=>{cnI.disabled=!cnHaken.checked;cnFeld.style.opacity=cnHaken.checked?'':'.5'};
+  cnHaken.addEventListener('change',()=>{
+    if(!cnHaken.checked&&(g.client_name||'').trim()){
+      if(!confirm('Client-Name löschen?\nDer eingetragene Name wird entfernt.')){cnHaken.checked=true;return}
+      g.client_name='';cnI.value=''}
+    g.client_name_neu=cnHaken.checked;cnAkt();speichern();if(cnHaken.checked)cnI.focus()});
+  cnAkt();
+  const ssHaken=h('input',{type:'checkbox'});ssHaken.checked=schnellstartAus(g.schnellstart);
+  ssHaken.addEventListener('change',()=>{g.schnellstart=schnellstartWert(ssHaken.checked,g.schnellstart);speichern()});
+  /* Energie-Auswahl mit leerem Eintrag; legt den Schlüssel erst beim Ändern an (sonst bliebe der Wert am PC nicht stehen) */
+  const energie=(label,key)=>{const id='f'+(++zaehler);const w=g[key]||'';
+    const s=h('select',{id},h('option',{value:''},'–'),ENERGIE_STUFEN.map(o=>h('option',{value:o},o)));
+    if(w&&!ENERGIE_STUFEN.includes(w))s.append(h('option',{value:w},w));
+    s.value=w;s.addEventListener('change',()=>{g[key]=s.value;speichern()});
+    return h('div',{class:'field'},h('label',{for:id},label),s)};
+  const mitAkku=!OHNE_AKKU.includes(g.typ);
+  const akku=(label,key)=>mitAkku||g[key]?energie(label,key):null;
+  const grundInhalt=!!(g.windows_version||g.updates||g.energiemodus||g.hoechstleistung||g.ninjaone||g.eset||g.grundkonfig_notiz||
+    (g.client_name||'').trim()||GRUND_HAKEN.some(k=>g[k])||GRUND_TEXT.some(k=>g[k]));
   box.replaceChildren(
     /* Reihenfolge wie die Unterreiter am Desktop: Gerät & Zeit · System & Netzwerk · Programme & Konten ·
        Router & Fotos · Vor Ort, Rack & Telefonie · Checkliste & Altgerät */
     bereich('Gerät',[typ,
-      feld('Bezeichnung / Hersteller',g,'bezeichnung',{on:titelAkt}),ohneClient?null:feld('Client-Name',g,'client_name'),feld('Für wen',g,'fuer_wen'),
+      feld('Bezeichnung / Hersteller',g,'bezeichnung',{on:titelAkt}),feld('Für wen',g,'fuer_wen'),
       auswahl('Art',g,'art',ARTEN),
       feld('Bearbeitet von',g,'eingerichtet_von',{on:i=>ls('eingerichtet_von',i.value)}),
       feld('Seriennummer',g,'modell',{scan:true}),feld('Artikelnummer',g,'artikelnr'),
@@ -704,16 +742,28 @@ function geraetZeichnen(){
         h('button',{class:'btn klein',onclick:()=>{g.bis=jetztZeit();geraetZeichnen()}},'Bis = jetzt')),
       feld('Dauer von Hand (z. B. 1:30 oder 90)',g,'dauer',{on:dauerAkt,mode:'text'}),dauerAnzeige,
       ],false),
-    bereich('Konfiguration',[
-      auswahl('Stand',g,'grundkonfig',KONFIG),ninja,remote,haken('ESET installiert',g,'eset'),
-      feld('Was wurde konfiguriert?',g,'grundkonfig_notiz',{area:true})],false),
-    bereich('Notizen',[feld('Notizen',g,'notizen',{area:true,rows:4})],false),
-    ...(mitSystem?[bereich('Updates und Sicherheit',[
+    /* Stand der Einrichtung (zählt für „fertig“) und Notizen – wie die Karte „Stand & Notizen“ am PC */
+    bereich('Stand & Notizen',[
+      auswahl('Stand',g,'grundkonfig',KONFIG),feld('Notizen',g,'notizen',{area:true,rows:4})],false),
+    bereich('Grundkonfiguration',[
+      h('div',{class:'gruppe'},'Windows'),
       feld('Windows-Version',g,'windows_version'),
-      h('div',{class:'gruppe'},'Systemeinstellungen'),
-      haken('Windows-Updates durchgeführt',g,'updates'),
-      haken('Energiemodus eingestellt',g,'energiemodus'),haken('Höchstleistung an',g,'hoechstleistung')],
-      !!(g.windows_version||g.updates||g.energiemodus||g.hoechstleistung))]:[]),
+      h('label',{class:'check'},cnHaken,'Neuer Client-Name'),cnFeld,
+      haken('Windows-Updates (durchgeführt)',g,'updates'),
+      h('label',{class:'check'},ssHaken,'Schnellstart aus'),
+      h('div',{class:'gruppe'},'Sicherheit & Verwaltung'),
+      haken('BitLocker aktiv',g,'verschluesselung'),haken('Firewall aktiv',g,'firewall'),
+      ninja,remote,haken('ESET installiert',g,'eset'),
+      h('div',{class:'gruppe'},'Basis-Apps'),
+      GRUND_BASIS.map(([k,t])=>haken(t,g,k)),
+      h('div',{class:'gruppe'},'Weitere'),
+      GRUND_WEITERE.map(([k,t])=>haken(t,g,k)),
+      h('div',{class:'gruppe'},'Energie'),
+      energie('Bildschirm aus nach (Netz)','bild_netz'),akku('Bildschirm aus nach (Akku)','bild_akku'),
+      energie('Energiesparmodus nach (Netz)','standby_netz'),akku('Energiesparmodus nach (Akku)','standby_akku'),
+      haken('Energiemodus eingestellt',g,'energiemodus'),haken('Höchstleistung an',g,'hoechstleistung'),
+      feld('Was wurde konfiguriert?',g,'grundkonfig_notiz',{area:true})],
+      istWindows||grundInhalt),
     bereich('Netzwerk und Fernwartung',[
       feld('Hostname',g,'hostname'),feld('IP-Adresse',g,'ip'),istNetz?null:feld('WLAN',g,'wlan'),
       feld('DNS-Server',g,'dns'),feld('VLAN',g,'vlan'),istNetz?feld('Firmware-Version',g,'firmware'):null,
@@ -776,6 +826,8 @@ function exportObjekt(e){return {format:'dats-mobil',version:1,exportiert:new Da
     for(const k of HAKEN)o[k]=!!g[k];
     Object.assign(o,nurVorhandene(g,FELDER_NEU));for(const k of HAKEN_NEU)if(k in g)o[k]=!!g[k];
     if('ninja_remote' in o)o.ninja_remote=o.ninja_remote&&!!g.ninjaone;
+    for(const k of GRUND_TEXT)if(k in g)o[k]=g[k]==null?'':String(g[k]);
+    for(const k of GRUND_HAKEN)if(k in g)o[k]=!!g[k];
     o.checkliste=(g.checkliste||[]).filter(p=>(p.text||'').trim()).map(p=>({text:p.text,ok:!!p.ok}));
     o.software=g.software.filter(s=>(s.programm||'').trim());o.konten=g.konten;
     o.vorort=(g.vorort||[]).filter(p=>(p.text||'').trim());
@@ -796,9 +848,9 @@ async function exportieren(){
 /* Import vom PC: neue Schlüssel, die in der Datei fehlen, nicht mit Vorgaben füllen (sonst würden sie beim nächsten
    Export den Wert am PC leeren); Netzlaufwerke als Liste von Texten */
 function neueAusDatei(neu,g){
-  for(const k of [...FELDER_NEU,...HAKEN_NEU,'netzlaufwerke_liste'])if(!(k in g))delete neu[k];
-  for(const k of FELDER_NEU)if(k in neu)neu[k]=neu[k]==null?'':String(neu[k]);
-  for(const k of HAKEN_NEU)if(k in neu)neu[k]=!!neu[k];
+  for(const k of [...FELDER_NEU,...HAKEN_NEU,...GRUND_TEXT,...GRUND_HAKEN,'netzlaufwerke_liste'])if(!(k in g))delete neu[k];
+  for(const k of [...FELDER_NEU,...GRUND_TEXT])if(k in neu)neu[k]=neu[k]==null?'':String(neu[k]);
+  for(const k of [...HAKEN_NEU,...GRUND_HAKEN])if(k in neu)neu[k]=!!neu[k];
   if('netzlaufwerke_liste' in neu)neu.netzlaufwerke_liste=(Array.isArray(g.netzlaufwerke_liste)?g.netzlaufwerke_liste:[])
     .filter(x=>x&&typeof x==='object').map(x=>{const r={};for(const [k] of NL_SPALTEN)r[k]=x[k]==null?'':String(x[k]);return r});
   return neu}
