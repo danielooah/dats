@@ -286,12 +286,19 @@ const W11_TEXT={ja:'✔ Windows-11-fähig',cpu:'✔ Bisher in Ordnung',bedingt:'
 if(typeof module!=='undefined')module.exports={w11Cpu,w11Board,w11Gesamt};
 'use strict';
 /* ---------- Konstanten ---------- */
-const TYPEN=['Windows-Rechner','Laptop','Server','Mac','Tablet','Smartphone','Drucker','Router','Firewall','Telefonanlage','NUC','Netzwerkgerät','Switch','Access Point','NAS','USV','Serverschrank / Rack','Sonstiges'];
-const KOMP_TYPEN=['Patchpanel','Switch','Router','Firewall','Server','NAS','USV','PDU / Steckdosenleiste','Access Point','WLAN-Controller','Telefonanlage','VoIP-Gateway','Medienkonverter / Modem','Backup-Gerät','KVM / Konsole','Kamera-Rekorder (NVR)','Blindblende / Ablage','Lüftereinheit','Sonstiges'];
-const KOMP_HERST=['Ubiquiti','Cisco','HPE / Aruba','Dell','Lenovo','Fortinet','Sophos','Palo Alto','WatchGuard','LANCOM','AVM','MikroTik','Netgear','TP-Link','Zyxel','D-Link','Juniper','Synology','QNAP','APC','Eaton','Rittal','Starface','Gigaset','Yealink','Snom','Fanvil','Grandstream','Mitel','3CX','Draytek','pfSense / OPNsense','Supermicro','Fujitsu','Thomas-Krenn','HP','Digitus','Sonstiges'];
+/* Auswahllisten alphabetisch (seit dats-mobil-21): ohne Groß/Klein, Umlaute wie Grundbuchstaben (ä→a, ö→o, ü→u, ß→ss),
+   Sammel-Einträge („Andere“, „Reserve“, „Sonstiges“) ganz unten. Nur die Anzeige-Reihenfolge – gespeichert wird weiter der Text. */
+const auswahlSchl=t=>String(t==null?'':t).toLowerCase().replace(/\u00df/g,'ss').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const AUSWAHL_SAMMEL={'andere':1,'reserve':1,'sonstiges':2};
+function auswahlSortiert(liste){return Array.from(liste||[]).sort((a,b)=>{
+  const ra=AUSWAHL_SAMMEL[auswahlSchl(a)]||0,rb=AUSWAHL_SAMMEL[auswahlSchl(b)]||0;if(ra!==rb)return ra-rb;
+  const x=auswahlSchl(a),y=auswahlSchl(b);return x<y?-1:x>y?1:String(a).localeCompare(String(b),'de')})}
+const TYPEN=auswahlSortiert(['Windows-Rechner','Laptop','Server','Mac','Tablet','Smartphone','Drucker','Router','Firewall','Telefonanlage','NUC','Netzwerkgerät','Switch','Access Point','NAS','USV','Serverschrank / Rack','Sonstiges']);
+const KOMP_TYPEN=auswahlSortiert(['Patchpanel','Switch','Router','Firewall','Server','NAS','USV','PDU / Steckdosenleiste','Access Point','WLAN-Controller','Telefonanlage','VoIP-Gateway','Medienkonverter / Modem','Backup-Gerät','KVM / Konsole','Kamera-Rekorder (NVR)','Blindblende / Ablage','Lüftereinheit','Sonstiges']);
+const KOMP_HERST=auswahlSortiert(['Ubiquiti','Cisco','HPE / Aruba','Dell','Lenovo','Fortinet','Sophos','Palo Alto','WatchGuard','LANCOM','AVM','MikroTik','Netgear','TP-Link','Zyxel','D-Link','Juniper','Synology','QNAP','APC','Eaton','Rittal','Starface','Gigaset','Yealink','Snom','Fanvil','Grandstream','Mitel','3CX','Draytek','pfSense / OPNsense','Supermicro','Fujitsu','Thomas-Krenn','HP','Digitus','Sonstiges']);
 const KOMP_STATUS=['geplant','verbaut','verkabelt','konfiguriert','getestet','Fehler / Mangel'];
-const KABEL_ARTEN=['Cat6','Cat6a','Cat7','LWL OM3','LWL OM4','LWL OS2','DAC / Twinax','Strom','Sonstiges'];
-const TEL_GERAETE=['Tischtelefon','DECT-Handset','Softphone / App','Konferenztelefon','Türsprechstelle','Fax-Gateway','Faxgerät','Reserve'];
+const KABEL_ARTEN=auswahlSortiert(['Cat6','Cat6a','Cat7','LWL OM3','LWL OM4','LWL OS2','DAC / Twinax','Strom','Sonstiges']);
+const TEL_GERAETE=auswahlSortiert(['Tischtelefon','DECT-Handset','Softphone / App','Konferenztelefon','Türsprechstelle','Fax-Gateway','Faxgerät','Reserve']);
 const VORORT_STANDARD={
 'Serverschrank / Rack':['Schrank aufgebaut und ausgerichtet','Schrank geerdet','Schienen / Fachböden montiert','Patchpanel verbaut','Switch verbaut','Server verbaut','USV verbaut','Steckdosenleiste (PDU) verbaut','Alles verkabelt und beschriftet','Kabelmanagement hergestellt','Lüftung / Kühlung geprüft','Schrank verschlossen, Schlüssel übergeben'],
 'Netzwerk':['Strukturierte Verkabelung geprüft','Netzwerkdosen aufgelegt','Switch konfiguriert','VLANs eingerichtet','WLAN / Access Points eingerichtet','Router / Firewall getauscht','Internetzugang getestet','IP-Plan dokumentiert','Konfiguration gesichert'],
@@ -305,17 +312,17 @@ const VORORT_STANDARD={
 const KOMP_SPALTEN=[['k_he','HE'],['k_typ','Typ'],['k_hersteller','Hersteller'],['k_modell','Modell'],['k_sn','Seriennummer'],['k_ip','IP / Name'],['k_status','Status'],['k_bemerkung','Bemerkung']];
 const KABEL_SPALTEN=[['v_von','Von (Gerät / Port)'],['v_nach','Nach (Gerät / Port)'],['v_kabel','Kabel'],['v_laenge','Länge'],['v_ziel','Ziel / Raum / Dose'],['v_bemerkung','Bemerkung']];
 const TEL_SPALTEN=[['t_name','Benutzer / Platz'],['t_durchwahl','Durchwahl'],['t_geraet','Endgerät'],['t_modell','Modell'],['t_mac','MAC-Adresse'],['t_ip','IP'],['t_bemerkung','Bemerkung']];
-const ARTEN=['Neuinstallation','Reparatur'];
+const ARTEN=auswahlSortiert(['Neuinstallation','Reparatur']);
 const KONFIG=['Nicht begonnen','In Arbeit','Abgeschlossen'];
-const FERN=['NinjaOne','TeamViewer','AnyDesk','Windows-Remotedesktop','Sonstiges'];
-const KONTO_ARTEN=['E-Mail','Programm/App','Benutzer','Sonstiges'];
-const KONTO_TYPEN=['Lokal','Administrator','Domäne','Microsoft 365','Microsoft-Konto','Exchange','IMAP','POP3','Apple-ID','Google-Konto','Sonstiges'];
+const FERN=auswahlSortiert(['NinjaOne','TeamViewer','AnyDesk','Windows-Remotedesktop','Sonstiges']);
+const KONTO_ARTEN=auswahlSortiert(['E-Mail','Programm/App','Benutzer','Sonstiges']);
+const KONTO_TYPEN=auswahlSortiert(['Lokal','Administrator','Domäne','Microsoft 365','Microsoft-Konto','Exchange','IMAP','POP3','Apple-ID','Google-Konto','Sonstiges']);
 const STANDARD_VORLAGEN={'Standard-Arbeitsplatz':['Microsoft 365 Apps','Google Chrome','Mozilla Firefox','Adobe Acrobat Reader','7-Zip','NinjaOne Agent','ESET Endpoint Security'],'Server':['NinjaOne Agent','ESET Server Security','7-Zip']};
 const UEBERNEHMEN=['typ','art','eingerichtet_von','grundkonfig','grundkonfig_notiz','ninjaone','eset','windows_version','updates','software','fern_tool','wlan','ninja_remote','energiemodus','hoechstleistung',
   'verschluesselung','firewall','schnellstart','bild_netz','bild_akku','standby_netz','standby_akku','app_acrobat','app_firefox','app_winrar','app_m365','app_teams','app_securepoint','app_wireguard'];
 const ALT_DATENTRAEGER=['nicht ausgebaut / nicht relevant','ausgebaut und beim Kunden belassen','sicher gelöscht','physisch vernichtet'];
-const ALT_LOESCH=['Secure Erase (Hersteller-Tool)','DBAN / Überschreiben','Windows-Zurücksetzen (nur Datenträger neu aufgesetzt)','Löschen per Diskpart clean all','Mechanisch zerstört'];
-const ALT_ENTSORGUNG=['Mitgenommen zur Entsorgung','Entsorger / Wertstoffhof','Beim Kunden belassen','Weiterverwendet / verkauft'];
+const ALT_LOESCH=auswahlSortiert(['Secure Erase (Hersteller-Tool)','DBAN / Überschreiben','Windows-Zurücksetzen (nur Datenträger neu aufgesetzt)','Löschen per Diskpart clean all','Mechanisch zerstört']);
+const ALT_ENTSORGUNG=auswahlSortiert(['Mitgenommen zur Entsorgung','Entsorger / Wertstoffhof','Beim Kunden belassen','Weiterverwendet / verkauft']);
 const CHECKLISTEN={
  'Arbeitsplatz einrichten':['Hardware aufgebaut und angeschlossen','Windows installiert und aktiviert','Windows-Updates installiert','Treiber installiert','Gerätename vergeben','Domäne beigetreten','Benutzer angelegt und angemeldet','Netzlaufwerke eingebunden','Drucker eingerichtet','E-Mail eingerichtet','VPN eingerichtet','Standardsoftware installiert','NinjaOne-Agent installiert','ESET installiert','BitLocker aktiviert','Backup geprüft','Funktionstest durchgeführt','Übergabe an Benutzer erfolgt'],
  'Router tauschen':['Konfiguration des alten Routers gesichert','Neuer Router aufgestellt und angeschlossen','Firmware aktualisiert','Standard-Passwort geändert','Internetzugang eingerichtet','WLAN (SSID, Passwort) eingerichtet','Gäste-WLAN eingerichtet','DHCP / IP-Bereich eingerichtet','Portfreigaben eingerichtet','Internet getestet','Konfiguration des neuen Routers gesichert','Altgerät zurückgesetzt'],
@@ -404,7 +411,7 @@ const invSichern=o=>tx('readwrite',s=>s.put(o),'inventar');
 const invLoeschen=uid=>tx('readwrite',s=>s.delete(uid),'inventar');
 
 /* ---------- Modell ---------- */
-function neuesGeraet(datum){return {uid:neueId(),bezeichnung:'',client_name:'',fuer_wen:'',typ:TYPEN[0],art:ARTEN[0],
+function neuesGeraet(datum){return {uid:neueId(),bezeichnung:'',client_name:'',fuer_wen:'',typ:'Windows-Rechner',art:'Neuinstallation',
   eingerichtet_von:ls('eingerichtet_von')||'',modell:'',entsperrcode:'',datum:datum,von:'',bis:'',dauer:'',
   grundkonfig:KONFIG[0],grundkonfig_notiz:'',ninjaone:false,eset:false,windows_version:'',updates:false,hostname:'',ip:'',wlan:'',fern_tool:'',fern_id:'',
   notizen:'',router_admin:'',router_admin_pw:'',wlan_name:'',wlan_pw:'',ip_bereich:'',dhcp:'',portfreigaben:'',
@@ -612,7 +619,7 @@ function geraetZeichnen(){
   /* Checkliste */
   const cl=h('div',{id:'cl'});
   const clZeichnen=()=>{g.checkliste=g.checkliste||[];const fertig=g.checkliste.filter(p=>p.ok).length;
-    const sel=h('select',{},h('option',{value:''},'– Vorlage wählen –'),Object.keys(CHECKLISTEN).map(n=>h('option',{value:n},n)));
+    const sel=h('select',{},h('option',{value:''},'– Vorlage wählen –'),auswahlSortiert(Object.keys(CHECKLISTEN)).map(n=>h('option',{value:n},n)));
     sel.value=CHECKLISTEN[g.checkliste_name]?g.checkliste_name:'';
     ersetze(cl,
       h('div',{class:'field'},h('label',{},'Einsatzart'),sel),
@@ -972,7 +979,7 @@ function vorlagenVerwalten(){
   const a=prompt('Vorlagen:\n\n'+(namen.map(n=>'• '+n+' ('+v[n].length+' Programme)').join('\n')||'(keine)')+'\n\nName einer Vorlage eingeben, um sie zu löschen (leer = abbrechen):');
   if(a&&v[a]&&confirm('Vorlage „'+a+'“ löschen?')){delete v[a];ls('vorlagen',v);toast('Vorlage gelöscht')}}
 /* ---------- Inventar (ausgebaute Teile, z. B. Netzteile) ---------- */
-const INV_ARTEN=['Arbeitsspeicher (RAM)','Festplatte (HDD)','Gehäuse','Grafikkarte','Kabel / Zubehör','Laufwerk','Lüfter / Kühler','Mainboard','Netzteil','Netzwerkkarte','Prozessor','SSD','Sonstiges'];
+const INV_ARTEN=auswahlSortiert(['Arbeitsspeicher (RAM)','Festplatte (HDD)','Gehäuse','Grafikkarte','Kabel / Zubehör','Laufwerk','Lüfter / Kühler','Mainboard','Netzteil','Netzwerkkarte','Prozessor','SSD','Sonstiges']);
 const INV_VERW=['Offen','Behalten','Verkaufen','Entsorgen'];
 const INV_STATUS=['Ungetestet','Funktioniert','Defekt'];
 const INV_FELDER=['art','hersteller','modell','eigenschaften','seriennr','herkunft','verwendung','status','notiz'];
@@ -1019,7 +1026,7 @@ function neuesTeil(){const l=ls('inv_letzte')||{};
 const INV_HERST=['Intel','AMD','NVIDIA','Seasonic','Corsair','be quiet!','Cooler Master','Fractal Design','Enermax','Super Flower','Chieftec','LC Power','Fortron','Delta','Thermaltake','Antec','Sharkoon','Xilence','SilverStone','EVGA','HP','Dell','Lenovo','Fujitsu','ASUS','Acer','MSI','Gigabyte','ASRock','Samsung','Kingston','Crucial','Western Digital','Seagate','Toshiba','Noctua','Zotac','Realtek','Qualcomm'];
 let invHerstGesehen=[];
 const herstellerAuswahl=()=>{const m=new Map();INV_HERST.concat(invHerstGesehen).forEach(n=>{n=herstellerNorm(String(n||'').trim());if(n&&!m.has(n.toLowerCase()))m.set(n.toLowerCase(),n)});
-  return [...m.values()].sort((a,b)=>a.localeCompare(b,'de'))};
+  return auswahlSortiert([...m.values()])};
 const herstellerNorm=n=>{const k=(n||'').trim().toLowerCase();if(k==='be quiet')return 'be quiet!';return INV_HERST.find(x=>x.toLowerCase()===k)||n};
 const natKey=s=>(s||'').toLowerCase().split(/(\d+)/).filter(x=>x!=='').map(x=>/^\d+$/.test(x)?[0,+x,'']:[1,0,x]);
 function natCmp(a,b){const x=natKey(a),y=natKey(b);for(let i=0;i<Math.min(x.length,y.length);i++){for(let j=0;j<3;j++){if(x[i][j]<y[i][j])return -1;if(x[i][j]>y[i][j])return 1}}return x.length-y.length}
@@ -1212,8 +1219,9 @@ async function invExport(alleTeile){
    eindeutiger uid; exportiert=0 heißt „noch nicht am PC“), k='info' = Hinweise vom PC. Was man sieht, ist immer
    Stand vom PC + eigene Änderungen obendrauf (bestZustand). Exportiert werden nur die noch nicht exportierten
    Änderungen; ein neuer Stand vom PC ersetzt den alten, Änderungen, die der PC schon kennt („eingelesen“), fallen weg. */
-const BEST_ARTEN=['Netzwerkkabel','HDMI-Kabel','DisplayPort-Kabel','VGA-/DVI-Kabel','USB-Kabel','Stromkabel','Adapter','Arbeitsspeicher (RAM)','SSD','Festplatte (HDD)','Netzteil','Tastatur / Maus','Sonstiges'];
+const BEST_ARTEN=auswahlSortiert(['Netzwerkkabel','HDMI-Kabel','DisplayPort-Kabel','VGA-/DVI-Kabel','USB-Kabel','Stromkabel','Adapter','Arbeitsspeicher (RAM)','SSD','Festplatte (HDD)','Netzteil','Tastatur / Maus','Sonstiges']);
 const BEST_FARBEN={grau:'#9e9e9e',blau:'#1e6fd9',gelb:'#e6c200','grün':'#2e9e57',rot:'#d32f2f',schwarz:'#1c1c1c','weiß':'#f5f5f5',orange:'#f08a00',violett:'#7b4fc4'};
+const BEST_FARBEN_LISTE=auswahlSortiert(Object.keys(BEST_FARBEN));
 const BEST_GRENZE={art:60,bezeichnung:120,farbe:30,liste:60,firma:120,ticket:30,notiz:500};
 const BEST_MAX=500,BEST_ZUSAMMEN_MS=4000,BEST_LEISTE_MS=8000,BEST_LANG_MS=550;
 let B=null,bestStapel=[],bestHer='start',bestSuche='',bestLetzterTipp=null,bestLeisteTimer=null;
@@ -1265,12 +1273,12 @@ function bestZustand(){
   const listen=[...L.values()].sort((a,b)=>natCmp(a.name,b.name));
   return {listen,sorten:[...S.values()].filter(s=>L.has(s.liste))}}
 function bestArten(extra){const a=((B.stand&&B.stand.arten&&B.stand.arten.length)?B.stand.arten:BEST_ARTEN).slice();
-  const bek=new Set(a.map(bestSchl)),eig=[];   // eigene Arten vorhandener Sorten (Stand + Handy) hinten anhängen
+  const bek=new Set(a.map(bestSchl)),eig=[];   // eigene Arten vorhandener Sorten (Stand + Handy) werden mit einsortiert
   for(const s of bestZustand().sorten){const k=bestSchl(s.art);if(s.art&&!bek.has(k)){bek.add(k);eig.push(s.art)}}
-  eig.sort((x,y)=>x.toLowerCase().localeCompare(y.toLowerCase(),'de'));a.push(...eig);
-  if(extra&&!bek.has(bestSchl(extra)))a.push(extra);return a}
-function bestSortiert(sorten){const arten=bestArten(),r=a=>{const i=arten.indexOf(a);return i<0?arten.length:i};
-  return sorten.slice().sort((a,b)=>r(a.art)-r(b.art)||a.art.toLowerCase().localeCompare(b.art.toLowerCase(),'de')||natCmp(a.bezeichnung,b.bezeichnung)||natCmp(a.farbe,b.farbe))}
+  if(extra&&!bek.has(bestSchl(extra)))eig.push(extra);
+  return auswahlSortiert(a.concat(eig))}   // alle Arten (PC-Stand, eigene, aktuelle) gemeinsam alphabetisch, „Sonstiges“ zuletzt
+function bestSortiert(sorten){const arten=bestArten(),r=a=>{const i=arten.findIndex(x=>bestSchl(x)===bestSchl(a));return i<0?arten.length:i};   // Reihenfolge der Arten = bestArten() (alphabetisch)
+  return sorten.slice().sort((a,b)=>r(a.art)-r(b.art)||a.art.localeCompare(b.art,'de')||natCmp(a.bezeichnung,b.bezeichnung)||natCmp(a.farbe,b.farbe))}
 const bestGleich=(a,b)=>bestSchl(a.art)===bestSchl(b.art)&&bestSchl(a.bezeichnung)===bestSchl(b.bezeichnung)&&bestSchl(bestFarbe(a.farbe))===bestSchl(bestFarbe(b.farbe));
 
 /* Navigation: eigener Stapel, jede Ebene ein Eintrag in der Browser-Historie (Zurück-Taste des Handys) */
@@ -1436,7 +1444,7 @@ async function bestNachtragSpeichern(ziel,e,s){
 /* Farbe: Punkte zum Antippen oder eigene Farbe */
 function bestFarbWahl(e){const frei=h('input',{type:'text',maxlength:30,placeholder:'oder eigene Farbe, z. B. petrol',autocomplete:'off'});
   const box=h('div',{class:'vchips'});
-  const zeichne=()=>ersetze(box,Object.keys(BEST_FARBEN).map(f=>h('button',{type:'button',class:'vchip'+(bestSchl(e.farbe)===bestSchl(f)?' aktiv':''),
+  const zeichne=()=>ersetze(box,BEST_FARBEN_LISTE.map(f=>h('button',{type:'button',class:'vchip'+(bestSchl(e.farbe)===bestSchl(f)?' aktiv':''),
     onclick:()=>{e.farbe=bestSchl(e.farbe)===bestSchl(f)?'':f;frei.value='';zeichne()}},bestPunkt(f),f)));
   frei.value=e.farbe&&!Object.keys(BEST_FARBEN).some(f=>bestSchl(f)===bestSchl(e.farbe))?e.farbe:'';
   frei.addEventListener('input',()=>{e.farbe=frei.value;zeichne()});zeichne();
@@ -1452,7 +1460,7 @@ function bestArtWahl(e){const EIGEN='__eigen__',liste=bestArten(e.art);
 /* Neue Sorte */
 function bestSorteNeuForm(listeUid){const e={liste:listeUid,art:'',bezeichnung:'',farbe:'',anzahl:0};
   return ()=>{bestAnfang();const z=bestZustand();if(!z.listen.some(l=>l.uid===e.liste))e.liste=(z.listen[0]||{}).uid;
-    if(!e.art){const l=B.log.slice().reverse().find(x=>x.typ==='sorte_neu');e.art=l&&bestArten().includes(l.art)?l.art:bestArten()[0]}
+    if(!e.art){const l=B.log.slice().reverse().find(x=>x.typ==='sorte_neu');e.art=l&&bestArten().includes(l.art)?l.art:(bestArten().includes('Netzwerkkabel')?'Netzwerkkabel':bestArten()[0])}   // Vorwahl wie am PC (BESTAND_STANDARD_ART)
     const ls1=h('select',{},z.listen.map(l=>h('option',{value:l.uid},l.name)));ls1.value=e.liste;ls1.addEventListener('change',()=>{e.liste=ls1.value});
     const zahl=h('input',{type:'number',inputmode:'numeric',min:0,max:BEST_MAX,value:String(e.anzahl)});
     const setze=n=>{e.anzahl=Math.max(0,Math.min(BEST_MAX,n|0));zahl.value=String(e.anzahl)};
